@@ -52,6 +52,9 @@ mod mark_bonus;
 /// The right-answer explainer on the message line.
 mod explainer;
 
+/// Boards and texts written out for `asciiverse/check-math.py`.
+mod math_dump;
+
 const FRAME: Duration = Duration::from_nanos(16_666_667);
 
 /// The game as designed.

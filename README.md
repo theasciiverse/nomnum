@@ -1,6 +1,10 @@
 # nomnum
 
-A math arcade game for the Linux terminal: steer the Nommer around a grid, eat every number or sum that fits the rule, and dodge the Snarks.
+> This is the [Asciiverse](https://asciiverse.sh) edition, installed with
+> `av install nomnum` on Linux, macOS and Windows. What differs from Aaron
+> Bockelie's original is in [PATCHES.md](PATCHES.md).
+
+A math arcade game for the terminal: steer the Nommer around a grid, eat every number or sum that fits the rule, and dodge the Snarks.
 
 ![nomnum autoplay: the Nommer eats numbers that fit the rule while Snarks roam](docs/nomnum.gif)
 
@@ -16,7 +20,7 @@ To practise the order of operations, pick Order. Every number on the board mixes
 
 Every level brings something new: twisting maze walls, gates that open only when you solve their puzzle, power-ups hidden in secret pockets, and Snarks that learn to leap, chase and scramble the numbers. There's a ghostly Reviver that brings eaten numbers back, a bonus dash when you clear the board, and chiptune music that speeds up as the last answers run out. It's all drawn in chunky pixel art, right in your terminal.
 
-## Install on Arch
+## Install the original on Arch
 
 The AUR carries `nomnum`, built from the latest release. Install it with an AUR helper such as yay or paru:
 
@@ -94,7 +98,9 @@ Hints are on by default: stand still for a few seconds and the Nommer may peek a
 
 The board is 6×5 cells on any terminal. "Board size: Large" in Settings fills a big window instead, for much longer levels; it applies from the next game.
 
-Settings are saved in `~/.config/nomnum/config.toml` and high scores in `~/.local/share/nomnum/scores.json`.
+Settings (`config.toml`) and high scores (`scores.json`) are saved in `$XDG_STATE_HOME/nomnum`, by default `~/.local/state/nomnum`; on Windows in `%LOCALAPPDATA%\nomnum`. Files from an older place are copied over once.
+
+`LOG_LEVEL=info nomnum 2>nomnum.log` writes a session log: games, eats, catches and gates. `LOG_LEVEL=debug` adds every key and a snapshot a second.
 
 ## Develop
 

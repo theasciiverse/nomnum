@@ -4,6 +4,8 @@
 
 # Runs by hand, after a release.
 
+# Both workflows are for the asciiverse branch, the default one.
+
 name: asciiverse-smoke
 
 on:

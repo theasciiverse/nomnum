@@ -9,6 +9,8 @@
 
 # Runs on a tag, or by hand for a tag that exists.
 
+# Both workflows are for the asciiverse branch, the default one.
+
 name: asciiverse-release
 
 on:

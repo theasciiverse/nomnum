@@ -511,14 +511,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Tests play no sound: no device opens in them.
     #[test]
-    #[ignore = "needs an audio device"]
-    fn device_opens() {
-        let mut a = Audio::start(None, 0.3, false);
-        assert!(a.available(), "no device");
-        a.play(Sfx::Correct);
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        let _ = list_devices();
+    fn no_device_opens_in_tests() {
+        assert!(!Audio::start(None, 0.3, false).available());
+        assert!(list_devices().is_empty());
     }
 
     #[test]

@@ -97,7 +97,11 @@ fn device_name(d: &Device) -> String {
         .unwrap_or_else(|_| d.to_string())
 }
 
+/// None in tests, which must play no sound.
 pub fn list_devices() -> Vec<String> {
+    if cfg!(test) {
+        return Vec::new();
+    }
     let _q = QuietStderr::new();
     let host = cpal::default_host();
     let mut names: Vec<String> = Vec::new();
@@ -151,6 +155,9 @@ pub struct Output {
 }
 
 pub fn open(device: Option<&str>, volume: f32, muted: bool) -> Option<Output> {
+    if cfg!(test) {
+        return None;
+    }
     let _q = QuietStderr::new();
     let host = cpal::default_host();
     let dev = device

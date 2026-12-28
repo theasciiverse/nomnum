@@ -3,6 +3,7 @@ mod audio;
 mod cli;
 mod game;
 mod gfx;
+mod log;
 mod mixdown;
 mod store;
 mod ui;

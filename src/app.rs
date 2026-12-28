@@ -27,6 +27,7 @@ use crate::cli::Cli;
 use crate::game::{Action, Challenge, Game, GameConfig, GameEvent, Mode, Phase};
 use crate::gfx::wallpaper::Wallpaper;
 use crate::gfx::{BoardLayout, BoardSize, Logo, Palette, SextantTest};
+use crate::log::{debug, info};
 use crate::store::{self, Config, ScoreEntry, Scores, Store};
 use crate::ui::keys::{self, MenuKey, PlayInput, TextKey};
 use crate::ui::play::{PlayCtx, render_play};
@@ -133,6 +134,13 @@ pub fn run(cli: Cli) -> Result<Outcome> {
     let scores = store.load_scores();
     // Enumerate before the TUI starts: audio back ends may print to stderr.
     let devices = audio::list_devices();
+    info!(
+        "start",
+        "nomnum {} size={:?} color={:?} sound_devices={devices:?}",
+        env!("CARGO_PKG_VERSION"),
+        terminal::size().ok(),
+        config.color.depth()
+    );
 
     let mut terminal = ratatui::init();
     let kitty_keys = push_keyboard_flags();
@@ -142,6 +150,7 @@ pub fn run(cli: Cli) -> Result<Outcome> {
         pop_keyboard_flags();
     }
     ratatui::restore();
+    info!("end", "{result:?}");
     result
 }
 
@@ -371,9 +380,45 @@ impl App {
             self.update_attract(now);
             if now >= next_size_check {
                 self.check_size();
+                debug!("state", "{}", self.snapshot());
                 next_size_check = now + RESIZE_CHECK;
             }
         }
+    }
+
+    /// Where things stand, in a line for the session log.
+    fn snapshot(&self) -> String {
+        let screen = match &self.screen {
+            Screen::Startup { .. } => "startup",
+            Screen::Title { .. } => "title",
+            Screen::Modes { .. } => "modes",
+            Screen::HighScores { .. } => "high scores",
+            Screen::HowTo => "how to play",
+            Screen::Bestiary(_) => "meet the snarks",
+            Screen::Settings { .. } => "settings",
+            Screen::Play(play) => {
+                let g = &play.game;
+                return format!(
+                    "play {} level={} rules={:?} phase={:?} score={} lives={} left={} at={:?} \
+                     snarks={} demo={} too_small={}",
+                    g.mode().name(),
+                    g.level(),
+                    g.rules(),
+                    g.phase(),
+                    g.score(),
+                    g.lives(),
+                    g.remaining(),
+                    g.nommer(),
+                    g.snarks().len(),
+                    self.attract.demo.is_some(),
+                    play.too_small
+                );
+            }
+        };
+        format!(
+            "{screen} size={:?} confirm={:?}",
+            self.term_size, self.confirm
+        )
     }
 
     fn draw(&mut self, terminal: &mut DefaultTerminal) -> Result<()> {
@@ -447,6 +492,13 @@ impl App {
             Screen::Bestiary(b) => (vec![], b.take_footsteps()),
             _ => (vec![], vec![]),
         };
+        for event in &events {
+            if *event == GameEvent::Moved {
+                debug!("event", "{event:?}: {}", self.snapshot());
+            } else {
+                info!("event", "{event:?}: {}", self.snapshot());
+            }
+        }
         let sounds = self.effects_to_play(events);
         let steps = self.steps_to_play(steps);
         if let Some(audio) = self.audio.as_mut() {
@@ -605,6 +657,12 @@ impl App {
             self.apply_sound_toggles();
         }
         self.music_sent = None;
+        info!(
+            "sound",
+            "output={:?} muted={}",
+            self.audio.as_ref().and_then(Audio::device_name),
+            self.muted
+        );
     }
 
     /// Pass the music, ambience and effects settings to the output.
@@ -639,6 +697,14 @@ impl App {
     ) -> Screen {
         let tuning = self.tuning.clone();
         let layout = board_layout(self.config.board, &tuning, self.launch_size);
+        info!(
+            "game",
+            "{} level={start_level} seed={seed} difficulty={} grid={}x{}",
+            mode.name(),
+            difficulty.name(),
+            layout.grid_w,
+            layout.grid_h
+        );
         let game = Game::new(GameConfig {
             mode,
             start_level,
@@ -662,6 +728,7 @@ impl App {
     }
 
     fn handle_event(&mut self, event: Event) {
+        debug!("input", "{event:?}");
         let Event::Key(key) = event else {
             return;
         };

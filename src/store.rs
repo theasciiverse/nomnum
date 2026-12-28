@@ -1,5 +1,5 @@
-//! Config (`~/.config/nomnum/config.toml`) and high scores
-//! (`~/.local/share/nomnum/scores.json`).
+//! Config (`config.toml`) and high scores (`scores.json`), both in
+//! `$XDG_STATE_HOME/nomnum` (see [`Store::open`]).
 //!
 //! Loading never fails: a missing or broken file gives the defaults, and a
 //! broken field in an otherwise good config file falls back on its own.
@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::game::{Challenge, Mode};
 use crate::gfx::{BoardSize, ColorDepth, Theme};
+use crate::log::info;
 
 /// The `color` setting.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -267,18 +268,47 @@ pub struct Store {
 }
 
 impl Store {
-    /// The XDG locations: `~/.config/nomnum/config.toml` and
-    /// `~/.local/share/nomnum/scores.json`.
+    /// `config.toml` and `scores.json` in the state folder:
+    /// `$XDG_STATE_HOME/nomnum`, by default `~/.local/state/nomnum`
+    /// (`%LOCALAPPDATA%\nomnum` on Windows). Files that an upstream nomnum
+    /// left in the config and data folders are copied here, once. Tests
+    /// have no such place: they use [`Store::at`].
     pub fn open() -> Store {
-        match directories::ProjectDirs::from("", "", "nomnum") {
-            Some(dirs) => Store::at(
-                dirs.config_dir().join("config.toml"),
-                dirs.data_dir().join("scores.json"),
-            ),
-            None => Store {
+        let Some(dir) = state_dir().filter(|_| !cfg!(test)) else {
+            return Store {
                 config_path: None,
                 scores_path: None,
-            },
+            };
+        };
+        let store = Store::in_dir(&dir);
+        if let Some(old) = directories::ProjectDirs::from("", "", "nomnum") {
+            store.adopt(
+                &old.config_dir().join("config.toml"),
+                &old.data_dir().join("scores.json"),
+            );
+        }
+        info!("files", "in {}", dir.display());
+        store
+    }
+
+    fn in_dir(dir: &Path) -> Store {
+        Store::at(dir.join("config.toml"), dir.join("scores.json"))
+    }
+
+    /// Copy each old file whose new place is still empty.
+    fn adopt(&self, old_config: &Path, old_scores: &Path) {
+        for (old, new) in [
+            (old_config, &self.config_path),
+            (old_scores, &self.scores_path),
+        ] {
+            let Some(new) = new else { continue };
+            if new.exists() {
+                continue;
+            }
+            if let Ok(bytes) = fs::read(old) {
+                let copied = write_atomic(new, &bytes);
+                info!("files", "copied {}: {copied:?}", old.display());
+            }
         }
     }
 
@@ -319,6 +349,23 @@ impl Store {
         };
         write_atomic(path, scores.to_json().as_bytes())
     }
+}
+
+/// `$XDG_STATE_HOME/nomnum` where that is set to an absolute path, else the
+/// system's usual place.
+fn state_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| {
+            let base = directories::BaseDirs::new()?;
+            Some(if cfg!(windows) {
+                base.data_local_dir().to_path_buf()
+            } else {
+                base.home_dir().join(".local/state")
+            })
+        })
+        .map(|dir| dir.join("nomnum"))
 }
 
 /// Write to `<path>.tmp` in the same directory, then rename over `path`.
@@ -395,6 +442,35 @@ mod tests {
         let store = store_in(&dir);
         assert_eq!(store.load_config(), Config::default());
         assert_eq!(store.load_scores(), Scores::default());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Files from the old folders come along once, and never replace
+    /// newer ones.
+    #[test]
+    fn old_files_are_copied_once() {
+        let dir = temp_dir("adopt");
+        let old = store_in(&dir);
+        let mut cfg = Config {
+            volume: 0.25,
+            ..Config::default()
+        };
+        old.save_config(&cfg).unwrap();
+        let mut scores = Scores::default();
+        scores.insert(Mode::Tables, entry("Ann", 50));
+        old.save_scores(&scores).unwrap();
+        let (from_config, from_scores) =
+            (dir.join("config/config.toml"), dir.join("data/scores.json"));
+
+        let new = Store::in_dir(&dir.join("state"));
+        new.adopt(&from_config, &from_scores);
+        assert_eq!(new.load_config(), cfg);
+        assert_eq!(new.load_scores(), scores);
+
+        cfg.volume = 0.75;
+        new.save_config(&cfg).unwrap();
+        new.adopt(&from_config, &from_scores);
+        assert_eq!(new.load_config(), cfg);
         fs::remove_dir_all(dir).unwrap();
     }
 
